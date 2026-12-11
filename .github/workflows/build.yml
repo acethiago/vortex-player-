@@ -32,15 +32,26 @@ jobs:
         run: |
           unzip -o VortexPlayer-Fase1-VortexCinema.zip -d extracted
 
+      - name: Corrigir import padding
+        run: |
+          FILE="extracted/VortexPlayer/app/src/main/java/com/vortex/player/nav/VortexNavGraph.kt"
+
+          if [ ! -f "$FILE" ]; then
+            echo "Arquivo VortexNavGraph.kt não encontrado!"
+            exit 1
+          fi
+
+          if ! grep -q '^import androidx.compose.foundation.layout.padding$' "$FILE"; then
+            sed -i '/^package /a import androidx.compose.foundation.layout.padding' "$FILE"
+          fi
+
+          echo "Import padding verificado!"
+
       - name: Gerar Gradle Wrapper
         run: |
           cd extracted/VortexPlayer
-
           gradle wrapper --gradle-version 8.7
-
           chmod +x gradlew
-
-          echo "Gradle Wrapper criado com sucesso!"
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
