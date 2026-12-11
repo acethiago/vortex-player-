@@ -9,14 +9,13 @@ on:
 
 jobs:
   build:
-    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Baixar repositório
         uses: actions/checkout@v4
 
-      - name: Configurar Java 17
+      - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,56 +23,29 @@ jobs:
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
 
-      - name: Verificar arquivo ZIP
+      - name: Aceitar licenças e instalar pacotes
         run: |
-          if [ ! -f "VortexPlayer-Fase1-VortexCinema.zip" ]; then
-            echo "ERRO: Arquivo ZIP não encontrado!"
-            exit 1
-          fi
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Extrair projeto
         run: |
           unzip -o VortexPlayer-Fase1-VortexCinema.zip -d .
 
-      - name: Verificar estrutura do projeto
+      - name: Verificar projeto
         run: |
-          if [ ! -d "VortexPlayer" ]; then
-            echo "ERRO: Pasta VortexPlayer não encontrada!"
-            find . -maxdepth 3 -type f | head -100
-            exit 1
-          fi
-
-      - name: Preparar Gradle
-        working-directory: VortexPlayer
-        run: |
-          if [ -f "gradlew" ]; then
-            chmod +x gradlew
-          else
-            echo "ERRO: Arquivo gradlew não encontrado!"
-            exit 1
-          fi
+          test -f VortexPlayer/gradlew
+          test -d VortexPlayer/app
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Compilar APK
+      - name: Compilar Vortex Player
         working-directory: VortexPlayer
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
-
-      - name: Verificar APK
         run: |
-          APK="VortexPlayer/app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -f "$APK" ]; then
-            echo "ERRO: APK não foi gerado!"
-            find VortexPlayer -name "*.apk"
-            exit 1
-          fi
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
