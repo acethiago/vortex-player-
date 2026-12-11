@@ -2,13 +2,14 @@
 name: Build Vortex Player APK
 
 on:
-  workflow_dispatch:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   build:
+    name: Compilar Vortex Player
     runs-on: ubuntu-latest
 
     env:
@@ -26,8 +27,8 @@ jobs:
 
       - name: Verificar Android SDK
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls "$ANDROID_HOME/cmdline-tools/latest/bin/"
+          echo "Verificando Android SDK..."
+          ls "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
 
       - name: Aceitar licenças Android
@@ -36,39 +37,81 @@ jobs:
 
       - name: Instalar componentes Android
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            --sdk_root="$ANDROID_HOME" \
+            --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Verificar arquivo ZIP
         run: |
-          test -f VortexPlayer-Fase1-VortexCinema.zip
+          if [ ! -f "VortexPlayer-Fase1-VortexCinema.zip" ]; then
+            echo "ERRO: ZIP não encontrado no repositório."
+            ls -la
+            exit 1
+          fi
 
-      - name: Extrair projeto
+      - name: Descompactar projeto
         run: |
-          unzip -o VortexPlayer-Fase1-VortexCinema.zip -d .
+          unzip -o VortexPlayer-Fase1-VortexCinema.zip -d ./extracted
 
-      - name: Verificar projeto Android
+      - name: Encontrar projeto Android
         run: |
-          test -f VortexPlayer/gradlew
-          test -d VortexPlayer/app
+          echo "Procurando Gradle Wrapper..."
+
+          find ./extracted -type f -name gradlew -print
+
+          GRADLEW=$(find ./extracted -type f -name gradlew | head -n 1)
+
+          if [ -z "$GRADLEW" ]; then
+            echo "ERRO: Não foi encontrado o arquivo gradlew."
+            echo "Estrutura encontrada:"
+            find ./extracted -maxdepth 5 -type f | head -200
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$GRADLEW")
+          PROJECT_DIR=$(realpath "$PROJECT_DIR")
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Projeto encontrado:"
+          echo "$PROJECT_DIR"
+
+          chmod +x "$GRADLEW"
 
       - name: Preparar Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Compilar APK
-        working-directory: VortexPlayer
+      - name: Compilar Vortex Player
         run: |
-          chmod +x gradlew
+          cd "$PROJECT_DIR"
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Verificar APK
+      - name: Encontrar APK gerado
         run: |
-          test -f VortexPlayer/app/build/outputs/apk/debug/app-debug.apk
+          echo "Procurando APK..."
 
-      - name: Disponibilizar APK
+          APK=$(find "$PROJECT_DIR" -type f \
+            -path '*/build/outputs/apk/debug/*.apk' | head -n 1)
+
+          if [ -z "$APK" ]; then
+            echo "ERRO: Nenhum APK de depuração foi encontrado."
+            find "$PROJECT_DIR" -type f -name "*.apk"
+            exit 1
+          fi
+
+          mkdir -p ./resultado
+          cp "$APK" ./resultado/VortexPlayer.apk
+
+          echo "APK encontrado e preparado!"
+
+      - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
           name: Vortex-Player-APK
-          path: VortexPlayer/app/build/outputs/apk/debug/app-debug.apk
+          path: resultado/VortexPlayer.apk
           if-no-files-found: error
           retention-days: 7
           
