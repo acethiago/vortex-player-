@@ -1,53 +1,19 @@
 name: Build Vortex Player APK
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main, master ]
-
-permissions:
-  contents: read
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Baixar arquivos do repositorio
+      - name: Baixar o repositório
         uses: actions/checkout@v4
 
-      - name: Encontrar e descompactar projeto
-        shell: bash
-        run: |
-          set -e
-
-          if [ -d "VortexPlayer/app" ]; then
-            echo "PROJECT_DIR=VortexPlayer" >> "$GITHUB_ENV"
-            echo "Projeto encontrado na pasta VortexPlayer."
-          elif [ -f "app/build.gradle.kts" ]; then
-            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
-            echo "Projeto ja esta na raiz."
-          else
-            ZIP_FILE="$(find . -maxdepth 2 -type f -iname '*.zip' -print -quit)"
-            if [ -z "$ZIP_FILE" ]; then
-              echo "ERRO: nao encontrei a pasta do projeto nem um arquivo ZIP."
-              echo "Arquivos existentes:"
-              ls -la
-              exit 1
-            fi
-
-            echo "Descompactando: $ZIP_FILE"
-            unzip -o "$ZIP_FILE" -d .
-
-            if [ -f "VortexPlayer/app/build.gradle.kts" ]; then
-              echo "PROJECT_DIR=VortexPlayer" >> "$GITHUB_ENV"
-            elif [ -f "app/build.gradle.kts" ]; then
-              echo "PROJECT_DIR=." >> "$GITHUB_ENV"
-            else
-              echo "ERRO: o ZIP foi aberto, mas nao encontrei app/build.gradle.kts."
-              find . -maxdepth 4 -name build.gradle.kts -print
-              exit 1
-            fi
-          fi
+      - name: Descompactar o projeto
+        run: unzip -o VortexPlayer-Fase1-VortexCinema.zip -d .
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -55,22 +21,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Gradle
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Provisionar o Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Compilar APK
-        shell: bash
-        run: |
-          set -e
-          gradle --no-daemon -p "$PROJECT_DIR" :app:assembleDebug
+      - name: Restaurar a chave de assinatura fixa do projeto
+        working-directory: VortexPlayer
+        run: base64 -d vortex-debug.keystore.base64 > vortex-debug.keystore
 
-      - name: Enviar APK
+      - name: Gerar o Gradle Wrapper do projeto
+        working-directory: VortexPlayer
+        run: gradle wrapper --gradle-version 8.7
+
+      - name: Compilar APK de depuração com o Gradle Wrapper
+        working-directory: VortexPlayer
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Publicar o APK gerado
         uses: actions/upload-artifact@v4
         with:
-          name: VortexPlayer-debug-apk
-          path: '**/app/build/outputs/apk/debug/*.apk'
-          if-no-files-found: error
-          retention-days: 14
-          
+          name: vortex-player-debug-apk
+          path: VortexPlayer/app/build/outputs/apk/debug/app-debug.apk
