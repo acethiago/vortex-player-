@@ -104,18 +104,26 @@ jobs:
           gradle-version: '8.7'
 
       - name: Restaurar assinatura anterior
-        working-directory: .
         shell: bash
         run: |
-          KEY="$PROJECT_DIR/vortex-debug.keystore.base64"
+          KEY="$PROJECT_DIR/vortex-debug.keystore"
+          KEY_BASE64="$PROJECT_DIR/vortex-debug.keystore.base64"
 
-          if [ -f "$KEY" ]; then
-            mkdir -p "$HOME/.android"
-            base64 -d "$KEY" > "$HOME/.android/debug.keystore"
-            echo "Chave de assinatura restaurada."
+          if [ -f "$KEY_BASE64" ]; then
+            base64 -d "$KEY_BASE64" > "$KEY"
+          elif [ -f "vortex-debug.keystore.base64" ]; then
+            base64 -d vortex-debug.keystore.base64 > "$KEY"
+          elif [ -f "$KEY" ]; then
+            echo "Chave original encontrada."
           else
-            echo "::warning::Chave fixa nao encontrada. A assinatura pode mudar."
+            echo "::error::Chave original não encontrada."
+            echo "É necessário recuperar a chave de assinatura original."
+            exit 1
           fi
+
+          test -s "$KEY"
+          echo "Chave restaurada em: $KEY"
+
 
       - name: Compilar Vortex Player
         shell: bash
