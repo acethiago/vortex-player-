@@ -11,16 +11,29 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Baixar o repositório
+      - name: Baixar repositório
         uses: actions/checkout@v4
 
-      - name: Verificar arquivos do projeto
+      - name: Extrair projeto
         run: |
-          echo "Verificando estrutura..."
-          ls -la
-          test -d VortexPlayer
-          test -f VortexPlayer/settings.gradle || test -f VortexPlayer/settings.gradle.kts
-          test -d VortexPlayer/app
+          unzip -o "VortexPlayer-Fase1-VortexCinema (1).zip" -d extracted
+          echo "Conteúdo extraído:"
+          find extracted -maxdepth 3 -type f | head -60
+
+      - name: Localizar projeto Android
+        run: |
+          SETTINGS=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::Não encontrei settings.gradle no ZIP."
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Projeto localizado em: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -36,30 +49,27 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Restaurar chave de assinatura
-        working-directory: VortexPlayer
+      - name: Compilar Vortex Player
         run: |
-          if [ -f vortex-debug.keystore.base64 ]; then
-            base64 -d vortex-debug.keystore.base64 > vortex-debug.keystore
-          else
-            echo "::error::Arquivo da chave de assinatura não encontrado."
+          cd "$PROJECT_DIR"
+          gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Localizar APK
+        run: |
+          APK=$(find "$PROJECT_DIR" -type f -path "*/build/outputs/apk/debug/*.apk" | head -n 1)
+
+          if [ -z "$APK" ]; then
+            echo "::error::APK não foi gerado."
             exit 1
           fi
 
-      - name: Gerar APK
-        working-directory: VortexPlayer
-        run: |
-          gradle assembleDebug --no-daemon --stacktrace
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          ls -lh "$APK"
 
-      - name: Verificar APK
-        run: |
-          test -f VortexPlayer/app/build/outputs/apk/debug/app-debug.apk
-          ls -lh VortexPlayer/app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Publicar APK
+      - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: VortexPlayer-debug-apk
-          path: VortexPlayer/app/build/outputs/apk/debug/app-debug.apk
+          name: VortexPlayer-2.0
+          path: ${{ env.APK_PATH }}
           if-no-files-found: error
           
